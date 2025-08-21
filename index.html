@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Recipes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-gray-50">
+    <div id="root"></div>
+
+    <!-- React + ReactDOM (from unpkg ESM via Babel) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for in-browser JSX (dev/demo use) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+      const API_BASE = 'http://localhost:3001';
+
+      function StarRating({ value }) {
+        const full = Math.floor(value || 0);
+        const half = value && value - full >= 0.5;
+        const stars = [0,1,2,3,4].map(i => (
+          <span key={i} aria-hidden>
+            {i < full ? '★' : (i === full && half ? '☆' : '☆')}
+          </span>
+        ));
+        return (
+          <div className="font-semibold" title={value ?? 'N/A'}>
+            {value != null ? stars : 'N/A'}
+          </div>
+        );
+      }
+
+      function TimeBlock({ recipe }) {
+        const [expand, setExpand] = React.useState(false);
+        return (
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs uppercase text-gray-500">Total Time</div>
+                <div className="text-sm">{recipe?.total_time ?? '—'} minutes</div>
+              </div>
+              <button className="text-sm underline" onClick={() => setExpand(x => !x)}>
+                {expand ? 'Hide' : 'Show'} details
+              </button>
+            </div>
+            {expand && (
+              <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                <div className="p-2 rounded bg-gray-50">
+                  <div className="text-xs uppercase text-gray-500">Prep Time</div>
+                  <div>{recipe?.prep_time ?? '—'} min</div>
+                </div>
+                <div className="p-2 rounded bg-gray-50">
+                  <div className="text-xs uppercase text-gray-500">Cook Time</div>
+                  <div>{recipe?.cook_time ?? '—'} min</div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function Drawer({ open, onClose, recipe }) {
+        if (!open) return null;
+        const n = (recipe && recipe.nutrients) || {};
+        return (
+          <div className="fixed inset-0 z-50 flex">
+            <div className="flex-1" onClick={onClose} />
+            <div className="w-full sm:w-[480px] max-w-[90vw] h-full bg-white shadow-2xl p-4 overflow-y-auto">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">{recipe?.title}</h2>
+                  <p className="text-sm text-gray-600">{recipe?.cuisine}</p>
+                </div>
+                <button className="p-2 rounded hover:bg-gray-100" onClick={onClose} aria-label="Close">✕</button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <div>
+                  <div className="text-xs uppercase text-gray-500">Description</div>
+                  <div className="text-sm">{recipe?.description || '—'}</div>
+                </div>
+
+                <TimeBlock recipe={recipe} />
+
+                <div>
+                  <div className="text-sm font-semibold mb-1">Nutrition</div>
+                  <div className="border rounded">
+                    <table className="w-full text-sm">
+                      <tbody>
+                        {['calories','carbohydrateContent','cholesterolContent','fiberContent','proteinContent','saturatedFatContent','sodiumContent','sugarContent','fatContent']
+                          .map(k => (
+                            <tr key={k} className="border-t first:border-t-0">
+                              <td className="p-2 w-1/2 font-medium capitalize">{k.replace(/([A-Z])/g,' $1')}</td>
+                              <td className="p-2">{n?.[k] ?? '—'}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function App() {
+        const [data, setData] = React.useState([]);
+        const [total, setTotal] = React.useState(0);
+        const [page, setPage] = React.useState(1);
+        const [limit, setLimit] = React.useState(15);
+        const [loading, setLoading] = React.useState(false);
+        const [error, setError] = React.useState('');
+        const [selected, setSelected] = React.useState(null);
+
+        const [fTitle, setFTitle] = React.useState('');
+        const [fCuisine, setFCuisine] = React.useState('');
+        const [fRating, setFRating] = React.useState('');
+        const [fTotal, setFTotal] = React.useState('');
+        const [fCalories, setFCalories] = React.useState('');
+
+        const usingSearch = !!(fTitle || fCuisine || fRating || fTotal || fCalories);
+
+        React.useEffect(() => {
+          const fetchData = async () => {
+            setLoading(true); setError('');
+            try {
+              const qs = new URLSearchParams();
+              if (usingSearch) {
+                if (fTitle) qs.set('title', fTitle);
+                if (fCuisine) qs.set('cuisine', fCuisine);
+                if (fRating) qs.set('rating', fRating);
+                if (fTotal) qs.set('total_time', fTotal);
+                if (fCalories) qs.set('calories', fCalories);
+                qs.set('page', String(page));
+                qs.set('limit', String(limit));
+                const res = await fetch(`${API_BASE}/api/recipes/search?${qs.toString()}`);
+                const json = await res.json();
+                setData(json.data || []);
+                setTotal(json.total || 0);
+              } else {
+                qs.set('page', String(page));
+                qs.set('limit', String(limit));
+                const res = await fetch(`${API_BASE}/api/recipes?${qs.toString()}`);
+                const json = await res.json();
+                setData(json.data || []);
+                setTotal(json.total || 0);
+              }
+            } catch (e) {
+              setError('Failed to load recipes');
+            } finally {
+              setLoading(false);
+            }
+          };
+          fetchData();
+        }, [page, limit, usingSearch, fTitle, fCuisine, fRating, fTotal, fCalories]);
+
+        const pageCount = Math.max(1, Math.ceil(total / limit));
+
+        return (
+          <div className="p-4 max-w-6xl mx-auto">
+            <h1 className="text-2xl font-bold mb-4">Recipes</h1>
+
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-2 mb-3">
+              <input className="border rounded p-2" placeholder="Title contains…" value={fTitle} onChange={e => { setPage(1); setFTitle(e.target.value); }} />
+              <input className="border rounded p-2" placeholder="Cuisine (exact)…" value={fCuisine} onChange={e => { setPage(1); setFCuisine(e.target.value); }} />
+              <input className="border rounded p-2" placeholder="Rating (e.g. >=4.5)" value={fRating} onChange={e => { setPage(1); setFRating(e.target.value); }} />
+              <input className="border rounded p-2" placeholder="Total Time (e.g. <60)" value={fTotal} onChange={e => { setPage(1); setFTotal(e.target.value); }} />
+              <input className="border rounded p-2" placeholder="Calories (e.g. <=400)" value={fCalories} onChange={e => { setPage(1); setFCalories(e.target.value); }} />
+            </div>
+
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-sm text-gray-600">
+                {total} results{usingSearch ? ' (filtered)' : ''}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-sm">Per page</label>
+                <select className="border rounded p-2" value={limit} onChange={e => { setPage(1); setLimit(Number(e.target.value)); }}>
+                  {[15,20,25,30,40,50].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="border rounded overflow-hidden bg-white">
+              <table className="w-full">
+                <thead className="bg-gray-50">
+                  <tr className="text-left text-sm">
+                    <th className="p-2">Title</th>
+                    <th className="p-2">Cuisine</th>
+                    <th className="p-2">Rating</th>
+                    <th className="p-2">Total Time</th>
+                    <th className="p-2">Serves</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!loading && data.length === 0 && (
+                    <tr><td colSpan="5" className="p-6 text-center text-gray-500">{usingSearch ? 'No results found.' : 'No data available.'}</td></tr>
+                  )}
+                  {loading && (
+                    <tr><td colSpan="5" className="p-6 text-center">Loading…</td></tr>
+                  )}
+                  {!loading && data.map(r => (
+                    <tr key={r.id} className="border-t hover:bg-gray-50 cursor-pointer" onClick={() => setSelected(r)}>
+                      <td className="p-2 max-w-[320px]"><span className="block truncate" title={r.title}>{r.title}</span></td>
+                      <td className="p-2">{r.cuisine || '—'}</td>
+                      <td className="p-2"><StarRating value={r.rating} /></td>
+                      <td className="p-2">{r.total_time ?? '—'} min</td>
+                      <td className="p-2">{r.serves || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-center gap-2 mt-4">
+              <button className="border rounded px-3 py-1 disabled:opacity-50" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Prev</button>
+              <span className="text-sm">Page {page} of {pageCount}</span>
+              <button className="border rounded px-3 py-1 disabled:opacity-50" disabled={page >= pageCount} onClick={() => setPage(p => p + 1)}>Next</button>
+            </div>
+
+            <Drawer open={!!selected} onClose={() => setSelected(null)} recipe={selected} />
+
+            {error && (
+              <div className="fixed bottom-4 right-4 bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded shadow">{error}</div>
+            )}
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
